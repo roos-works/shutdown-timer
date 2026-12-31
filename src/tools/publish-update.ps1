@@ -33,6 +33,6 @@ $at = [array]::IndexOf($lines, '<!-- download -->')
 if ($at -lt 0) { throw "The line '<!-- download -->' is missing in README.md." }
 $lines[$at + 1] = "**[Download Shutdown Timer $version](https://github.com/$Repo/raw/main/updates/$name)**"
 [IO.File]::WriteAllText($readme, ($lines -join "`n") + "`n")
-$json = [ordered]@{ version = $version; file = $name; sha256 = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); notes = $notes } | ConvertTo-Json
+$json = [ordered]@{ version = $version; file = $name; sha256 = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant(); notes = $notes; notesByLanguage = @{ en = $notes } } | ConvertTo-Json -Depth 4   # the website reads notesByLanguage
 [IO.File]::WriteAllText((Join-Path $out 'version.json'), $json + "`n")
 "Ready in ${out}: $name (not published yet)"
