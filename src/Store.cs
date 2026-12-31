@@ -15,6 +15,9 @@ public sealed class Settings
     public bool BackgroundPrograms { get; set; }
     public int LimitKilobytes { get; set; } = 500;
     public int QuietMinutes { get; set; } = 5;
+    public LoadKind Load { get; set; } = LoadKind.Both;
+    public int LimitPercent { get; set; } = 10;
+    public int PcQuietMinutes { get; set; } = 10;
     public int WarningSeconds { get; set; } = 60;
     public bool ForceClose { get; set; }
     public bool TestMode { get; set; }
@@ -41,6 +44,7 @@ public static class Store
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { s = new(); } // missing or damaged: start with the defaults
         if (!Enum.IsDefined(s.Trigger)) s.Trigger = TriggerKind.Countdown;
         if (!Enum.IsDefined(s.Action)) s.Action = ActionKind.ShutDown;
+        if (!Enum.IsDefined(s.Load)) s.Load = LoadKind.Both;
         s.CountdownMinutes = Math.Clamp(s.CountdownMinutes, 1, 23 * 60 + 59);
         s.ClockHour = Math.Clamp(s.ClockHour, 0, 23);
         s.ClockMinute = Math.Clamp(s.ClockMinute, 0, 59);

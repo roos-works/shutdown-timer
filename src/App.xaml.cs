@@ -13,6 +13,7 @@ public partial class App : Application
     DispatcherTimer _clock = null!;
 
     public NetworkMonitor Network { get; private set; } = null!;
+    public UsageMonitor Usage { get; private set; } = null!;
     public PlanEngine Engine { get; private set; } = null!;
     public Settings Settings { get; private set; } = null!;
     /// <summary>What happened last, shown under the dial.</summary>
@@ -53,7 +54,8 @@ public partial class App : Application
         if (Store.LastHistory() is { } last) Notice = "Last time: " + last;
 
         Network = new NetworkMonitor();
-        Engine = new PlanEngine(() => DateTime.UtcNow, () => Network.BytesPerSecond, Programs.IsRunning);
+        Usage = new UsageMonitor();
+        Engine = new PlanEngine(() => DateTime.UtcNow, () => Network.BytesPerSecond, Programs.IsRunning, k => Usage.Of(k));
         Engine.Changed += OnPlanChanged;
         Engine.Fire += OnFire;
         Engine.Missed += plan => Report($"Skipped: the PC was asleep at the planned moment ({Words.Action(plan.Action).ToLower()})");
@@ -70,6 +72,7 @@ public partial class App : Application
 
     void OnClock()
     {
+        MeasureWhenNeeded();
         Engine.Tick();
         if (_main.IsVisible) _main.Refresh();
         _warning?.Refresh();
@@ -77,9 +80,13 @@ public partial class App : Application
         if (DateTime.UtcNow - _lastUpdateCheck > TimeSpan.FromHours(24) && !Store.IsTestRun) _ = CheckForUpdateAsync();
     }
 
+    /// <summary>Reading the GPU costs a little work, so only do it for a plan or a screen that uses it.</summary>
+    void MeasureWhenNeeded() => Usage.Active = (Engine.Plan?.Trigger ?? (_main.IsVisible ? Settings.Trigger : null)) == TriggerKind.PcQuiet;
+
     void OnPlanChanged()
     {
         PowerActions.KeepAwake(Engine.Phase != Phase.Idle);
+        MeasureWhenNeeded();
         if (Engine.Phase == Phase.Watching) Notice = "";
         if (Engine.Phase == Phase.Warning && _warning is null)
         {
@@ -135,6 +142,7 @@ public partial class App : Application
     internal void RenderScreens(Action<string, FrameworkElement, double, double> save)
     {
         Network = new NetworkMonitor();
+        Usage = new UsageMonitor(23, 64);
         var now = DateTime.UtcNow;
         long? speed = 12_400_000;
         foreach (bool dark in new[] { true, false })
@@ -142,17 +150,20 @@ public partial class App : Application
             Theme.Apply(dark);
             var mode = dark ? "dark" : "light";
             Settings = new Settings();
-            Engine = new PlanEngine(() => now, () => speed, _ => true);
+            Engine = new PlanEngine(() => now, () => speed, _ => true, k => Usage.Of(k));
             var w = _main = new MainWindow(this) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000, ShowInTaskbar = false, ShowActivated = false };
             w.Show();
             void Shot(string name) => save($"{name}-{mode}", (FrameworkElement)w.Content, w.ActualWidth, w.ActualHeight);
-            foreach (var card in new[] { w.CountdownCard, w.ClockCard, w.ProgramCard, w.DownloadCard }) { card.IsChecked = true; Shot("choose-" + card.Name); }
+            foreach (var card in new[] { w.CountdownCard, w.ClockCard, w.ProgramCard, w.DownloadCard, w.QuietCard }) { card.IsChecked = true; Shot("choose-" + card.Name); }
 
             w.CountdownCard.IsChecked = true; w.Test.IsChecked = Settings.TestMode = true; w.Refresh(); Shot("choose-test"); w.Test.IsChecked = Settings.TestMode = false;
-            var plan = new Plan { DueUtc = now.AddMinutes(90), Warning = TimeSpan.FromSeconds(60), ProgramName = "x", ProgramLabel = "HandBrake", LimitBytesPerSecond = 500_000, QuietTime = TimeSpan.FromMinutes(5) };
+            var plan = new Plan { DueUtc = now.AddMinutes(90), Warning = TimeSpan.FromSeconds(60), ProgramName = "x", ProgramLabel = "HandBrake", LimitBytesPerSecond = 500_000, QuietTime = TimeSpan.FromMinutes(5), LimitPercent = 10 };
             Engine.Start(plan); now = now.AddMinutes(31); Engine.Tick(); w.Refresh(); Shot("run-timer");
             Engine.Start(plan with { Trigger = TriggerKind.ProgramCloses, Action = ActionKind.Restart }); w.Refresh(); Shot("run-program");
             Engine.Start(plan with { Trigger = TriggerKind.DownloadDone, TestMode = true }); w.Refresh(); Shot("run-download");
+            Engine.Start(plan with { Trigger = TriggerKind.PcQuiet }); w.Refresh(); Shot("run-quiet-busy");
+            Usage = new UsageMonitor(4, 2); Engine.Tick(); now = now.AddSeconds(20); Engine.Tick(); w.Refresh(); Shot("run-quiet-counting");
+            Usage = new UsageMonitor(4, null); Engine.Cancel(); w.QuietCard.IsChecked = true; w.Refresh(); Shot("choose-quiet-nogpu"); w.CountdownCard.IsChecked = true; Usage = new UsageMonitor(23, 64);
             Engine.Start(plan with { DueUtc = now.AddSeconds(42), Action = ActionKind.Restart, TestMode = dark });
             var warning = new WarningWindow(this) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -4000 };
             warning.Show();
@@ -169,6 +180,7 @@ public partial class App : Application
             IsExiting = true; w.Close(); IsExiting = false;
         }
         Network.Dispose();
+        Usage.Dispose();
     }
 
     // ---- Updates ----
@@ -211,6 +223,7 @@ public partial class App : Application
         _clock.Stop();
         _tray.Dispose();
         Network.Dispose();
+        Usage.Dispose();
         Shutdown();
     }
 }
@@ -244,6 +257,8 @@ public static class Words
         var time = t.ToString("HH':'mm");
         return t.Date == DateTime.Today ? $"at {time}" : t.Date == DateTime.Today.AddDays(1) ? $"tomorrow at {time}" : $"{t:d MMM} at {time}";
     }
+
+    public static string Load(LoadKind k) => k switch { LoadKind.Cpu => "CPU", LoadKind.Gpu => "GPU", _ => "CPU and GPU" };
 
     public static string Speed(long bytes) => bytes >= 1_000_000 ? $"{bytes / 1e6:0.0} MB/s" : $"{bytes / 1000} KB/s";
 }

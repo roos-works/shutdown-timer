@@ -23,9 +23,15 @@ public partial class MainWindow : Window
 
         Limit.ItemsSource = new Choice[] { new(100, "100 KB/s"), new(500, "500 KB/s"), new(1000, "1 MB/s"), new(5000, "5 MB/s") };
         Quiet.ItemsSource = new Choice[] { new(2, "2 minutes"), new(5, "5 minutes"), new(10, "10 minutes"), new(15, "15 minutes") };
+        Load.ItemsSource = new Choice[] { new((int)LoadKind.Both, Words.Load(LoadKind.Both)), new((int)LoadKind.Cpu, Words.Load(LoadKind.Cpu)), new((int)LoadKind.Gpu, Words.Load(LoadKind.Gpu)) };
+        Percent.ItemsSource = new Choice[] { new(5, "5%"), new(10, "10%"), new(15, "15%"), new(20, "20%"), new(30, "30%"), new(50, "50%") };
+        PcQuiet.ItemsSource = new Choice[] { new(2, "2 minutes"), new(5, "5 minutes"), new(10, "10 minutes"), new(15, "15 minutes"), new(30, "30 minutes"), new(60, "1 hour") };
         WarningTime.ItemsSource = new Choice[] { new(30, "Warn 30 sec before"), new(60, "Warn 1 min before"), new(120, "Warn 2 min before"), new(300, "Warn 5 min before") };
         S.LimitKilobytes = Pick(Limit, S.LimitKilobytes, 1);
         S.QuietMinutes = Pick(Quiet, S.QuietMinutes, 1);
+        S.Load = (LoadKind)Pick(Load, (int)S.Load, 0);
+        S.LimitPercent = Pick(Percent, S.LimitPercent, 1);
+        S.PcQuietMinutes = Pick(PcQuiet, S.PcQuietMinutes, 2);
         S.WarningSeconds = Pick(WarningTime, S.WarningSeconds, 1);
         Hours.Value = S.CountdownMinutes / 60;
         Minutes.Value = S.CountdownMinutes % 60;
@@ -46,7 +52,7 @@ public partial class MainWindow : Window
         Refresh();
     }
 
-    RadioButton[] TriggerCards => new[] { CountdownCard, ClockCard, ProgramCard, DownloadCard };
+    RadioButton[] TriggerCards => new[] { CountdownCard, ClockCard, ProgramCard, DownloadCard, QuietCard };
     RadioButton[] ActionCards => new[] { ShutDownCard, SleepCard, RestartCard };
 
     static int Pick(ComboBox list, int value, int fallback)
@@ -86,6 +92,9 @@ public partial class MainWindow : Window
         S.ClockMinute = ClockMinute.Value;
         S.LimitKilobytes = ((Choice)Limit.SelectedItem).Value;
         S.QuietMinutes = ((Choice)Quiet.SelectedItem).Value;
+        S.Load = (LoadKind)((Choice)Load.SelectedItem).Value;
+        S.LimitPercent = ((Choice)Percent.SelectedItem).Value;
+        S.PcQuietMinutes = ((Choice)PcQuiet.SelectedItem).Value;
         S.WarningSeconds = ((Choice)WarningTime.SelectedItem).Value;
         S.ForceClose = Force.IsChecked == true;
         S.TestMode = Test.IsChecked == true;
@@ -101,7 +110,7 @@ public partial class MainWindow : Window
 
     void ShowOptions()
     {
-        var options = new UIElement[] { CountdownOptions, ClockOptions, ProgramOptions, DownloadOptions };
+        var options = new UIElement[] { CountdownOptions, ClockOptions, ProgramOptions, DownloadOptions, QuietOptions };
         for (int i = 0; i < options.Length; i++) options[i].Visibility = i == (int)S.Trigger ? Visibility.Visible : Visibility.Collapsed;
         Force.IsEnabled = S.Action != ActionKind.Sleep; // sleep keeps programs open
     }
@@ -157,7 +166,9 @@ public partial class MainWindow : Window
             ProgramName = program?.Name ?? "",
             ProgramLabel = program?.Label ?? "",
             LimitBytesPerSecond = S.LimitKilobytes * 1000L,
-            QuietTime = TimeSpan.FromMinutes(S.QuietMinutes),
+            Load = S.Load,
+            LimitPercent = S.LimitPercent,
+            QuietTime = TimeSpan.FromMinutes(S.Trigger == TriggerKind.PcQuiet ? S.PcQuietMinutes : S.QuietMinutes),
             Warning = TimeSpan.FromSeconds(S.WarningSeconds),
             ForceClose = S.ForceClose && S.Action != ActionKind.Sleep,
             TestMode = S.TestMode,
@@ -168,6 +179,7 @@ public partial class MainWindow : Window
     {
         TriggerKind.Countdown => S.CountdownMinutes > 0,
         TriggerKind.ProgramCloses => ProgramList.SelectedItem is ProgramItem,
+        TriggerKind.PcQuiet => _app.Usage.Of(S.Load) != null,
         _ => true,
     };
 
@@ -232,6 +244,12 @@ public partial class MainWindow : Window
             case TriggerKind.ProgramCloses:
                 SetText(Words.Action(S.Action), ProgramList.SelectedItem is ProgramItem p ? $"after {p.Label} closes" : "");
                 break;
+            case TriggerKind.PcQuiet:
+                ShowUsage(S.Load, "usage now");
+                QuietHint.Text = _app.Usage.Cpu != null && _app.Usage.Of(S.Load) is null
+                    ? "Windows gives no GPU usage on this PC. Choose CPU to use this trigger."
+                    : "The average of the last 30 seconds counts, so a short peak doesn't matter. Watching a video can count as quiet too.";
+                break;
             default:
                 SetText(_app.Network.BytesPerSecond is { } speed ? Words.Speed(speed) : "Offline", "download speed now");
                 break;
@@ -257,6 +275,13 @@ public partial class MainWindow : Window
             SetText("Waiting", $"for {plan.ProgramLabel} to close");
             RunTitle.Text = $"{Words.Does(plan.Action)} when {plan.ProgramLabel} closes";
         }
+        else if (plan.Trigger == TriggerKind.PcQuiet)
+        {
+            if (left is { } quiet) SetText(Words.Clock(quiet), "until this counts as quiet");
+            else ShowUsage(plan.Load, "still busy");
+            RunTitle.Text = $"{Words.Does(plan.Action)} when the PC is quiet";
+            lines.Add($"Quiet means: {Words.Load(plan.Load)} under {plan.LimitPercent}% for {Words.Length(plan.QuietTime)}.");
+        }
         else
         {
             if (left is { } quiet) SetText(Words.Clock(quiet), "until this counts as done");
@@ -270,6 +295,15 @@ public partial class MainWindow : Window
             lines.Add(plan.ForceClose ? "Unsaved work will be lost." : $"A program with unsaved work can stop the {(plan.Action == ActionKind.Restart ? "restart" : "shutdown")}.");
         if (plan.TestMode) lines.Add("Test mode: the PC stays on.");
         RunDetails.Text = string.Join("\n", lines);
+    }
+
+    /// <summary>The usage that counts in the dial; with both, the highest is the one that has to go down.</summary>
+    void ShowUsage(LoadKind load, string label)
+    {
+        var usage = _app.Usage;
+        if (usage.Cpu is not { } cpu) SetText("...", "measuring");
+        else if (usage.Of(load) is not { } counts) SetText("No GPU data", "choose CPU instead");
+        else SetText($"{counts:0}%", load == LoadKind.Both ? $"CPU {cpu:0}%, GPU {usage.Gpu:0}%" : $"{Words.Load(load)} {label}");
     }
 
     void SetDial(double share, bool waiting)

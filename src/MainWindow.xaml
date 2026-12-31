@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:ShutdownTimer"
         Title="Roos Works Shutdown Timer" Icon="app.ico"
-        Width="880" Height="584" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Width="990" Height="584" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource BodyFont}" FontSize="14" UseLayoutRounding="True"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}">
   <WindowChrome.WindowChrome>
@@ -62,6 +62,7 @@
         <RadioButton x:Name="ClockCard" GroupName="Trigger" Style="{StaticResource Card}" Margin="4,0" Tag="{StaticResource IconClock}" Content="At a time" Checked="OnTrigger"/>
         <RadioButton x:Name="ProgramCard" GroupName="Trigger" Style="{StaticResource Card}" Margin="4,0" Tag="{StaticResource IconProgram}" Content="Program closes" Checked="OnTrigger"/>
         <RadioButton x:Name="DownloadCard" GroupName="Trigger" Style="{StaticResource Card}" Margin="4,0" Tag="{StaticResource IconDownload}" Content="Download done" Checked="OnTrigger"/>
+        <RadioButton x:Name="QuietCard" GroupName="Trigger" Style="{StaticResource Card}" Margin="4,0" Tag="{StaticResource IconQuiet}" Content="PC is quiet" Checked="OnTrigger"/>
       </UniformGrid>
 
       <Border Grid.Row="2" Height="1" Background="{DynamicResource Line}" VerticalAlignment="Top" Margin="0,18,0,0"/>
@@ -113,6 +114,17 @@
             <ComboBox x:Name="Quiet" Width="130" AutomationProperties.Name="Quiet time" SelectionChanged="OnOption"/>
           </StackPanel>
           <TextBlock Style="{StaticResource Quiet}" Margin="0,8,0,0" Text="Counts all download traffic on this PC, not one program. A slow pause in a download can count as done."/>
+        </StackPanel>
+
+        <StackPanel x:Name="QuietOptions">
+          <StackPanel Orientation="Horizontal">
+            <ComboBox x:Name="Load" Width="144" AutomationProperties.Name="What to measure" SelectionChanged="OnOption"/>
+            <TextBlock Text="under" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="10,0"/>
+            <ComboBox x:Name="Percent" Width="88" AutomationProperties.Name="Usage limit" SelectionChanged="OnOption"/>
+            <TextBlock Text="for" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="10,0"/>
+            <ComboBox x:Name="PcQuiet" Width="130" AutomationProperties.Name="Quiet time" SelectionChanged="OnOption"/>
+          </StackPanel>
+          <TextBlock x:Name="QuietHint" Style="{StaticResource Quiet}" Margin="0,8,0,0"/>
         </StackPanel>
       </Grid>
 

@@ -1,7 +1,8 @@
 namespace ShutdownTimer;
 
-public enum TriggerKind { Countdown, ClockTime, ProgramCloses, DownloadDone }
+public enum TriggerKind { Countdown, ClockTime, ProgramCloses, DownloadDone, PcQuiet }
 public enum ActionKind { ShutDown, Sleep, Restart }
+public enum LoadKind { Both, Cpu, Gpu }
 public enum Phase { Idle, Watching, Warning }
 
 /// <summary>What the user asked for: when to act, and what to do.</summary>
@@ -14,6 +15,8 @@ public sealed record Plan
     public string ProgramName { get; init; } = "";
     public string ProgramLabel { get; init; } = "";
     public long LimitBytesPerSecond { get; init; }
+    public LoadKind Load { get; init; }
+    public int LimitPercent { get; init; }
     public TimeSpan QuietTime { get; init; }
     public TimeSpan Warning { get; init; }
     public bool ForceClose { get; init; }
@@ -23,8 +26,8 @@ public sealed record Plan
 }
 
 /// <summary>
-/// The brain of the app. It knows nothing about windows or buttons, and gets the time, the network speed
-/// and the program check handed to it. That way the tests can fake all three.
+/// The brain of the app. It knows nothing about windows or buttons, and gets the time, the network speed, the CPU and GPU usage
+/// and the program check handed to it. That way the tests can fake all of them.
 /// The app calls Tick() four times per second.
 /// </summary>
 public sealed class PlanEngine
@@ -37,11 +40,12 @@ public sealed class PlanEngine
     readonly Func<DateTime> _utcNow;
     readonly Func<long?> _bytesPerSecond;
     readonly Func<string, bool> _isRunning;
+    readonly Func<LoadKind, double?> _usage;
     DateTime _startedUtc, _lastCheckUtc, _actionAtUtc;
     DateTime? _quietSinceUtc, _closedSinceUtc;
 
-    public PlanEngine(Func<DateTime> utcNow, Func<long?> bytesPerSecond, Func<string, bool> isRunning)
-        => (_utcNow, _bytesPerSecond, _isRunning) = (utcNow, bytesPerSecond, isRunning);
+    public PlanEngine(Func<DateTime> utcNow, Func<long?> bytesPerSecond, Func<string, bool> isRunning, Func<LoadKind, double?> usage)
+        => (_utcNow, _bytesPerSecond, _isRunning, _usage) = (utcNow, bytesPerSecond, isRunning, usage);
 
     public Phase Phase { get; private set; }
     public Plan? Plan { get; private set; }
@@ -124,13 +128,18 @@ public sealed class PlanEngine
             else if (now - (_closedSinceUtc ??= now) >= ClosedGrace)
                 BeginWarning(now + plan.Warning, $"{plan.ProgramLabel} closed");
         }
+        else if (plan.Trigger == TriggerKind.PcQuiet)
+            // No reading is not a quiet PC, so then it keeps waiting.
+            WaitForQuiet(plan, now, _usage(plan.Load) < plan.LimitPercent, "The PC was quiet");
         else
-        {
             // No reading means no network: an interrupted download is not a finished one.
-            if (_bytesPerSecond() is not { } speed || speed >= plan.LimitBytesPerSecond) _quietSinceUtc = null;
-            else if (now - (_quietSinceUtc ??= now) >= plan.QuietTime)
-                BeginWarning(now + plan.Warning, "The download traffic stopped");
-        }
+            WaitForQuiet(plan, now, _bytesPerSecond() < plan.LimitBytesPerSecond, "The download traffic stopped");
+    }
+
+    void WaitForQuiet(Plan plan, DateTime now, bool quiet, string reason)
+    {
+        if (!quiet) _quietSinceUtc = null;
+        else if (now - (_quietSinceUtc ??= now) >= plan.QuietTime) BeginWarning(now + plan.Warning, reason);
     }
 
     /// <summary>Time until the action; null while waiting for an event that has no known moment.</summary>
@@ -142,7 +151,7 @@ public sealed class PlanEngine
             var now = _utcNow();
             var left = Phase == Phase.Warning ? _actionAtUtc - now
                 : p.IsTimed ? p.DueUtc - now
-                : p.Trigger == TriggerKind.DownloadDone && _quietSinceUtc is { } q ? q + p.QuietTime - now
+                : _quietSinceUtc is { } q ? q + p.QuietTime - now
                 : (TimeSpan?)null;
             return left < TimeSpan.Zero ? TimeSpan.Zero : left;
         }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
@@ -8,7 +9,7 @@ using Microsoft.Win32;
 namespace ShutdownTimer;
 
 /// <summary>
-/// --selftest [file]  checks the logic with a fake clock, a fake network and a fake program.
+/// --selftest [file]  checks the logic with a fake clock, a fake network, a fake usage and a fake program.
 /// --render [folder]  saves pictures of all screens in light and dark.
 /// Neither can turn off the PC: the engine only reports, and PowerActions refuses during a test.
 /// </summary>
@@ -23,13 +24,14 @@ static class SelfTest
     {
         public DateTime Now = new(2026, 12, 31, 20, 0, 0, DateTimeKind.Utc);
         public long? Speed = 0;
+        public double? Usage = 0;
         public bool Running = true;
         public int Fired, Missed;
         public string Reason = "";
         public readonly PlanEngine E;
         public Rig()
         {
-            E = new(() => Now, () => Speed, _ => Running);
+            E = new(() => Now, () => Speed, _ => Running, _ => Usage);
             E.Fire += (_, r) => { Fired++; Reason = r; };
             E.Missed += _ => Missed++;
         }
@@ -44,6 +46,7 @@ static class SelfTest
         {
             Logic();
             Text();
+            Measuring();
             LiveTheme();
         }
         catch (Exception e) { Check("no crash: " + e, false); }
@@ -122,6 +125,23 @@ static class SelfTest
         r.E.Start(download); r.Run(200); r.Now = r.Now.AddHours(1); r.E.Tick(); r.Run(200);
         Check("download: time asleep does not count", r.E.Phase == Phase.Watching);
 
+        var quiet = new Plan { Trigger = TriggerKind.PcQuiet, LimitPercent = 10, QuietTime = TimeSpan.FromMinutes(10), Warning = TimeSpan.FromSeconds(60) };
+        r = new Rig { Usage = 60 };
+        r.E.Start(quiet); r.Run(7200);
+        Check("quiet: waits while the PC is busy", r.E.Phase == Phase.Watching && r.E.Remaining is null);
+        r.Usage = 10; r.Run(900);
+        Check("quiet: exactly the limit is not under it", r.E.Remaining is null);
+        r.Usage = 9.9; r.Run(590); r.Usage = 40; r.Run(1); r.Usage = 3; r.Run(590);
+        Check("quiet: new work starts the wait again", r.E.Phase == Phase.Watching && r.E.Remaining is not null);
+        r.Run(12); Check("quiet: warning after ten quiet minutes", r.E.Phase == Phase.Warning && r.Reason == "");
+        r.Run(60); Check("quiet: acts once, with the reason", r.Fired == 1 && r.Reason == "The PC was quiet");
+        r = new Rig { Usage = null };
+        r.E.Start(quiet); r.Run(7200);
+        Check("quiet: no measurement is not 'quiet'", r.E.Phase == Phase.Watching && r.Fired == 0);
+        r = new Rig { Usage = 1 };
+        r.E.Start(quiet); r.Run(500); r.Now = r.Now.AddHours(1); r.E.Tick(); r.Run(500);
+        Check("quiet: time asleep does not count", r.E.Phase == Phase.Watching);
+
         bool blocked = false;
         try { PowerActions.Run(ActionKind.ShutDown, true); } catch (InvalidOperationException) { blocked = true; }
         Check("a test can never turn off the PC", blocked);
@@ -141,6 +161,25 @@ static class SelfTest
             Check("update: refuses wrong data " + (bad.Length > 50 ? bad[20..50] : bad), refused);
         }
         Check("program list is not empty with background programs", Programs.List(true).Count > 0);
+    }
+
+    /// <summary>Measures this PC for real: first as it is, then with every processor core at work.</summary>
+    static void Measuring()
+    {
+        using var usage = new UsageMonitor();
+        Check("usage: measures nothing until it is needed", usage.Cpu is null && usage.Of(LoadKind.Both) is null);
+        usage.Active = true; Thread.Sleep(4500);
+        double? cpu = usage.Cpu, gpu = usage.Gpu;
+        Lines.Add($"      this PC: CPU {cpu:0.0}%, GPU {(gpu is null ? "not available" : $"{gpu:0.0}%")}");
+        Check("usage: gives a CPU percentage", cpu is >= 0 and <= 100);
+        Check("usage: GPU is a percentage or unknown", gpu is null or (>= 0 and <= 100));
+        usage.Active = false; usage.Active = true;
+        Check("usage: starts again without old numbers", usage.Cpu is null || usage.Cpu <= 100);
+        var stop = Stopwatch.StartNew();
+        var work = Enumerable.Range(0, Environment.ProcessorCount).Select(_ => new Thread(() => { while (stop.ElapsedMilliseconds < 4500) { } }) { Priority = ThreadPriority.BelowNormal }).ToList();
+        work.ForEach(t => t.Start()); work.ForEach(t => t.Join());
+        Check($"usage: sees a busy processor ({usage.Cpu:0}%)", usage.Cpu > 60);
+        Check("usage: for both, the highest counts", new UsageMonitor(23, 64).Of(LoadKind.Both) == 64 && new UsageMonitor(23, null).Of(LoadKind.Both) is null && new UsageMonitor(23, null).Of(LoadKind.Cpu) == 23);
     }
 
     /// <summary>Uses its own registry key, so the Windows setting of the user stays as it is.</summary>

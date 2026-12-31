@@ -1,21 +1,13 @@
 {
-    "version":  "1.1.0",
-    "file":  "Roos-Works-Shutdown-Timer-1.1.0.exe",
-    "sha256":  "2160d1d69d22e2c4db290314299589a61d87d86d3806a30c8db7730a46f42e5a",
+    "version":  "1.2.0",
+    "file":  "Roos-Works-Shutdown-Timer-1.2.0.exe",
+    "sha256":  "8a0c7231b0556690eeed35504c5e141082072a73bcd8d3de0f27c0ba9a42820f",
     "notes":  [
-                  "The app looks for a new version by itself, and updates with one click.",
-                  "The app sends a small usage report to Roos Works when it starts and then every 24 hours.",
-                  "New About window with the version, the licence and the usage reporting text.",
-                  "Restart takes the place of hibernate.",
-                  "The test mode switch has a yellow and black marking."
+                  "New: PC is quiet. Acts when CPU and GPU usage stay under a percentage you choose, for as long as you choose."
               ],
     "notesByLanguage":  {
                             "en":  [
-                                       "The app looks for a new version by itself, and updates with one click.",
-                                       "The app sends a small usage report to Roos Works when it starts and then every 24 hours.",
-                                       "New About window with the version, the licence and the usage reporting text.",
-                                       "Restart takes the place of hibernate.",
-                                       "The test mode switch has a yellow and black marking."
+                                       "New: PC is quiet. Acts when CPU and GPU usage stay under a percentage you choose, for as long as you choose."
                                    ]
                         }
 }

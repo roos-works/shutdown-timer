@@ -1,10 +1,10 @@
 # Roos Works Shutdown Timer
 
-Shuts down, restarts or sleeps your Windows PC after a timer, at a set time, when a program closes, or when a
-download is done. Follows the light or dark setting of Windows.
+Shuts down, restarts or sleeps your Windows PC after a timer, at a set time, when a program closes, when a
+download is done, or when CPU and GPU usage stay low. Follows the light or dark setting of Windows.
 
 <!-- download -->
-**[Download Shutdown Timer 1.1.0](https://github.com/roos-works/shutdown-timer/raw/main/updates/Roos-Works-Shutdown-Timer-1.1.0.exe)**
+**[Download Shutdown Timer 1.2.0](https://github.com/roos-works/shutdown-timer/raw/main/updates/Roos-Works-Shutdown-Timer-1.2.0.exe)**
 
 You need Windows 10 or 11 and the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (x64).
 There is no installer: put the exe in a folder of your own and start it. The exe is not digitally signed, so Windows may show a SmartScreen warning.
@@ -16,6 +16,7 @@ There is no installer: put the exe in a folder of your own and start it. The exe
 - Closing the window while a plan is running keeps it in the tray, next to the clock. Without a plan, closing stops the app.
 - "Download done" looks at all download traffic on the PC. Without a network connection it keeps waiting.
 - "Program closes" waits until every copy of that program has been closed for 10 seconds.
+- "PC is quiet" uses the average CPU and GPU usage of the last 30 seconds, so a short peak does not count. For the GPU it takes the busiest part, like Task Manager. Watching a video can count as quiet too. If Windows gives no GPU usage on your PC, choose CPU.
 - If the PC was asleep at the planned moment, the plan is skipped.
 - To remove the app, delete the exe and the folder `%APPDATA%\Roos Works Shutdown Timer` (settings, history and installation number).
 

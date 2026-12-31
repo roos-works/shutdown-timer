@@ -1,5 +1,9 @@
 # What's new
 
+## 1.2.0
+
+- New: PC is quiet. Acts when CPU and GPU usage stay under a percentage you choose, for as long as you choose.
+
 ## 1.1.0
 
 - The app looks for a new version by itself, and updates with one click.
