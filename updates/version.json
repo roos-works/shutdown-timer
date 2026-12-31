@@ -1,0 +1,12 @@
+{
+    "version":  "1.1.0",
+    "file":  "Roos-Works-Shutdown-Timer-1.1.0.exe",
+    "sha256":  "2160d1d69d22e2c4db290314299589a61d87d86d3806a30c8db7730a46f42e5a",
+    "notes":  [
+                  "The app looks for a new version by itself, and updates with one click.",
+                  "The app sends a small usage report to Roos Works when it starts and then every 24 hours.",
+                  "New About window with the version, the licence and the usage reporting text.",
+                  "Restart takes the place of hibernate.",
+                  "The test mode switch has a yellow and black marking."
+              ]
+}
